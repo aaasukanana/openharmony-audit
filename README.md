@@ -1,5 +1,7 @@
 # OpenHarmony 自动化漏洞审计系统（ohos-audit）
 
+[![GitHub Stars](https://img.shields.io/github/stars/aaasukanana/openharmony-audit?style=social&label=Star)](https://github.com/aaasukanana/openharmony-audit/stargazers) [![GitHub Watchers](https://img.shields.io/github/watchers/aaasukanana/openharmony-audit?style=social&label=Watch)](https://github.com/aaasukanana/openharmony-audit/watchers) [![GitHub Forks](https://img.shields.io/github/forks/aaasukanana/openharmony-audit?style=social&label=Fork)](https://github.com/aaasukanana/openharmony-audit/forks)
+
 面向 OpenHarmony 仓库的逐层自动化漏洞审计流水线。系统把审计拆成 L0–L7 八层，
 每层输入/输出都落成可追溯的产物与降级记录，最终输出 Markdown 报告与 SARIF。
 
