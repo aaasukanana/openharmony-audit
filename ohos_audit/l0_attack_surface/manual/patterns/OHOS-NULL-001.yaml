@@ -1,0 +1,12 @@
+id: OHOS-NULL-001
+semantics: 原始指针参数经变量或跨函数传播后到达解引用，路径上缺少支配使用点的非空检查；需复核调用方非空契约
+cwe: CWE-476
+provenance: L0-a
+sensitive_ops:
+  - description: 原始指针解引用与成员/数组访问
+    match: {receiver_type: "", method: "->"}
+required_guard: []
+guard_scope:
+  same_branch: true
+  upstream_depth: 3
+  entry_level: false

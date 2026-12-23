@@ -1,0 +1,59 @@
+# IPC 接口令牌缺失 —— 跨接口越权（CWE-294）
+#
+# 缺陷形态：OHOS 的跨进程接口有**两条独立防线**。
+#   ① 调用方身份（权限 / caller uid / IsLocalCalling）—— 由 SA-001/SA-002 管
+#   ② 接口令牌（Proxy 写 WriteInterfaceToken(GetDescriptor())，
+#      Stub 读 ReadInterfaceToken() 与 GetDescriptor() 比对）—— 谁都不管
+#
+# 缺 ② 时，任何进程都能用**别的接口的 code** 打进这个 Stub：内核按
+# 代理对象分发、Stub 按 code 查表，两侧都不认接口身份。这就是接口混淆
+# 造成的越权，NVD 归 CWE-294（认证绕过 / 重放）。
+#
+# 语料里 CWE-294 的两条 CVE，补丁**全部**是接口令牌，没有一条是权限校验：
+#   CVE-2023-0035 communication_dsoftbus：9 个文件新增 33 处
+#                WriteInterfaceToken(GetDescriptor()) + 4 处 ReadInterfaceToken
+#   CVE-2023-0036 inputmethod_imf：PlatformCallbackStub::OnRemoteRequest
+#                开头新增 auto descriptorToken = data.ReadInterfaceToken();
+#                         if (descriptorToken != GetDescriptor()) return ...;
+#
+# 与 SA-001/SA-002 的分工是**判据**上的，不只是描述上的：SA 系列找的是
+# 「有没有调权限校验函数」，本规则找的是「有没有读写接口令牌」。两者在
+# 真实代码里经常一个有、另一个没有（imf 的修复就只补了令牌，没补权限），
+# 所以合并成一条会让两个方向都失准。
+#
+# ⚠️ 前提：本规则的判据依赖 `data` 的类型解析成 MessageParcel。广度档
+# （`--build-mode=none`，不进 include 路径）下 `data.ReadInt32()` 被抽成
+# `<error expr>`，本规则**静默零命中** —— 方向安全（不是海量误报），但
+# 必须让降级可见，见 querypack.py 里这条 QuerySpec 的注释。
+
+id: OHOS-IPC-007
+semantics: >-
+  Stub 的 OnRemoteRequest 直接消费 Parcel 数据而不校验接口令牌，或 Proxy 在
+  SendRequest 之前不写入接口令牌，使别的接口的调用方能打进本接口，
+  形成跨接口越权（接口混淆 / 认证绕过）
+cwe: CWE-294
+provenance: L0-a
+
+sensitive_ops:
+  - description: Stub 入口消费 Parcel 数据（应在此之前校验接口令牌）
+    match: {receiver_type: "MessageParcel*", method: ReadInt32}
+  - description: Stub 入口消费 Parcel 数据（读 RemoteObject）
+    match: {receiver_type: "MessageParcel*", method: ReadRemoteObject}
+  - description: 跨进程调用发送 Parcel 数据（应在此之前写入接口令牌）
+    match: {receiver_type: "IRemoteObject*", method: SendRequest}
+
+# 令牌校验本身是**另一条防线**，不是权限校验：词表与 SA-001/SA-002 不共用。
+# 判据（读到的令牌有没有与 GetDescriptor() 比对 / SendRequest 前有没有写）
+# 由 L2 的 query 实现，故这里留空。
+required_guard: []
+
+guard_scope:
+  same_branch: true
+  upstream_depth: 1
+  entry_level: true
+
+# 规则自身的回归锚点（由 L5 的公告库填充）
+# positive_commit: <CVE-2023-0035 的 fix_commit^>   ← 必须报
+# negative_commit: <CVE-2023-0035 的 fix_commit>     ← 必须不报
+# positive_commit: <CVE-2023-0036 的 fix_commit^>   ← 必须报
+# negative_commit: <CVE-2023-0036 的 fix_commit>     ← 必须不报

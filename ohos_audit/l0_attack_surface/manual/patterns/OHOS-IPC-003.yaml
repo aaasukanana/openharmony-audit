@@ -1,0 +1,43 @@
+# sptr / 强引用隐式转换 —— 引用计数更新不当，不是 UAF
+#
+# ⚠️ 这条规则的 CWE 改过一次，理由也跟着换了。**旧注释里那句"后果同为
+# CWE-416 / 形成 Use-After-Free"已被推翻，它不是本规则的真实后果。**
+#
+# 推翻它的依据（逐条核对真实命中后得出，见 docs/l2-l3-implementation.md）：
+#   ① 命中的不是预想的 `sptr<T> p = new T(...)`，而是**拷贝构造**。
+#      `isRefCountedCtor` 只要求"是 sptr<% 的构造函数"，于是
+#      `return clientProxy;`（返回 sptr）这类调用点被算了进来。
+#   ② 更根本的是**因果链不成立**：sptr 的引用计数内嵌在 RefBase 对象里
+#      （`refs_->IncStrongRef(this)`），不是 std::shared_ptr 那种独立控制块。
+#      从裸指针构造 sptr 只对<b>同一个</b>计数 +1，推不出悬垂引用或双重释放。
+#   ③ 最坏后果是计数偏高导致对象**泄漏** —— 那是 CWE-911（引用计数更新不当），
+#      不是 CWE-416。
+#
+# 选它的理由仍然成立：OHOS 的 IPC 代码大量使用 sptr/RefBase，这一类的误用
+# 密度远高于裸内存错误，而通用 CodeQL 规则集对 sptr 一无所知。
+
+id: OHOS-IPC-003
+semantics: >-
+  裸指针被隐式转换为 sptr（或 sptr 经裸指针中转），使引用计数被重复累加，
+  对象生命周期被错误延长，形成引用计数更新不当
+cwe: CWE-911
+provenance: L0-a
+
+sensitive_ops:
+  - description: 从 Parcel 取回远程对象后交给引用计数管理
+    match: {receiver_type: "MessageParcel*", method: ReadRemoteObject}
+  - description: 裸指针被隐式转换为强引用（计数被重复累加的现场）
+    match: {receiver_type: "sptr", method: "->"}
+  - description: 显式释放强引用（与上面的计数累加配对，共同决定最终计数）
+    match: {receiver_type: "", method: clear}
+
+# 正确的做法是 AsObject()/promote() 做类型与存活校验，
+# 但这些是成员函数而非自由函数，词表在这里帮不上忙；
+# 真正的判据是「裸指针到 sptr 是否存在隐式构造」这一<b>语法</b>事实，
+# 由 L2 的 query 判断。故留空。
+required_guard: []
+
+guard_scope:
+  same_branch: true
+  upstream_depth: 2
+  entry_level: false

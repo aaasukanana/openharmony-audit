@@ -1,0 +1,5 @@
+# Component builds do not need an OpenHarmony product name.
+# Point --data-root at the directory containing repos/<repo>/.
+l1:
+  build_scripts:
+    third_party_mksh: sh Build.sh -r

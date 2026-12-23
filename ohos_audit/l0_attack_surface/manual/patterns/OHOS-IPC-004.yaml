@@ -1,0 +1,35 @@
+# Parcelable 类型混淆 —— 读出来的对象不是你以为的那个类型
+#
+# 缺陷形态：ReadParcelable<T>() 的模板参数由<b>调用方</b>隐含指定，
+# 而 Parcel 里的实际内容由对端写入。读回后未做类型校验就按目标类型
+# 调用其方法（虚函数表不匹配），可导致任意方法调用或内存破坏。
+#
+# 为什么单列一条：它的判据是「读完到用之间缺少 AsObject/dynamic_cast
+# 类型的校验」，与判空（IPC-001）、与长度（IPC-002）都不同。
+# 合并进 IPC-001 会让"非空但类型错"的样本整批漏掉。
+
+id: OHOS-IPC-004
+semantics: >-
+  ReadParcelable 读回的对象未经类型校验即按目标类型调用方法，
+  形成类型混淆（type confusion）
+cwe: CWE-843
+provenance: L0-a
+
+sensitive_ops:
+  - description: 读回 Parcelable 后直接调用其方法
+    match: {receiver_type: "MessageParcel*", method: ReadParcelable}
+  - description: 读回 Parcelable 后直接转型使用
+    match: {receiver_type: "", method: static_cast}
+  - description: 读回 Parcelable 后直接动态转型使用
+    match: {receiver_type: "", method: dynamic_cast}
+  - description: 读回远程对象后按假定类型使用
+    match: {receiver_type: "MessageParcel*", method: ReadRemoteObject}
+
+# 类型校验的 API 是 AsObject<T>() / AsObject()，属成员函数，
+# 词表表达不了；判据交给 L2 的 query。留空。
+required_guard: []
+
+guard_scope:
+  same_branch: true
+  upstream_depth: 1
+  entry_level: false

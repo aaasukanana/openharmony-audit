@@ -1,0 +1,6 @@
+name: ohos-audit/ohos-cpp-queries
+version: 0.1.0
+description: OpenHarmony 专属语义漏洞查询（IPC 权限校验 / Parcel 反序列化）
+library: false
+dependencies:
+  codeql/cpp-all: "*"

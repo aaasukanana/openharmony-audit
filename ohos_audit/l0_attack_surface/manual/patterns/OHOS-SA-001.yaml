@@ -1,0 +1,59 @@
+# IPC 接口分支缺少权限校验 —— 本系统最高价值也最难写准的一条
+#
+# 难点不在"找敏感操作"，而在"存在性检查的作用域"：
+#   同分支？入口？还是调用链上游？
+# 建议先用 Joern CPGQL 做原型（表达 switch 分支与调用关系比 CodeQL 直观），
+# 验证语义后再移植到 CodeQL。
+#
+# 与 OHOS-SA-002 的分工（两条都必须有，缺一条就漏一整类）：
+#   SA-001 查「分支做了特权操作但没校验调用方」
+#   SA-002 查「分支把调用方给的目标标识直接转发，没校验调用方对它有权限」
+# 前者是"没人把门"，后者是"把门的人不验票"。CVE-2022-38064 属前者，
+# CVE-2023-0035 / CVE-2023-0036 属后者。
+
+id: OHOS-SA-001
+semantics: IPC 接口的某个 switch 分支执行了特权操作，但同分支或入口处缺少权限校验
+cwe: CWE-862
+provenance: L0-a
+
+sensitive_ops:
+  - description: 写系统文件
+    match: {receiver_type: "", method: WriteFile}
+  - description: 删系统文件
+    match: {receiver_type: "", method: RemoveFile}
+  - description: 修改系统状态
+    match: {receiver_type: "", method: SetSystemParameter}
+  - description: 修改系统参数
+    match: {receiver_type: "", method: SetParameter}
+  - description: 拉起任意 Ability
+    match: {receiver_type: "", method: StartAbility}
+  - description: 安装应用包
+    match: {receiver_type: "", method: InstallBundle}
+  - description: 修改文件权限
+    match: {receiver_type: "", method: chmod}
+  - description: 修改文件属主
+    match: {receiver_type: "", method: chown}
+  - description: 向另一 SA 发送报文
+    match: {receiver_type: "", method: SendBytes}
+
+# 权限校验 API 词表（均已核实存在）
+# 注意：这里判的是「存在性」。判宽了是漏报（可控），判窄了是海量误报——
+# 所以宁可取宽：只要分支内或入口附近出现了其中任意一个，就认为已校验。
+required_guard:
+  - IPCSkeleton::GetCallingTokenID
+  - IPCSkeleton::GetCallingUid
+  - IPCSkeleton::GetCallingPid
+  - IPCSkeleton::IsLocalCalling
+  - AccessTokenKit::VerifyAccessToken
+  - AccessTokenKit::GetTokenTypeFlag
+  - AAFwk::PermissionVerification::IsSACall
+  - Security::AccessToken::AccessTokenKit::VerifyAccessToken
+
+guard_scope:
+  same_branch: true
+  upstream_depth: 3      # 保守：放宽到上游 3 层，宁可多认作"已校验"
+  entry_level: true
+
+# 规则自身的回归锚点（由 L5 的公告库填充）
+# positive_commit: <CVE-2022-38064 的 fix_commit^>   ← 必须报
+# negative_commit: <CVE-2022-38064 的 fix_commit>     ← 必须不报

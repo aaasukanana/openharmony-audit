@@ -1,0 +1,337 @@
+# OHOS 污点源定义 —— L0-a（手工，保底）
+#
+# 第一性：用「语义模式」表达（调用关系 / 类型关系），
+# 不要用「文本模式」表达（函数名字符串），否则换个 OHOS 版本就整批失效。
+#
+# 结构见 ohos_audit.core.schemas.SourceSpec
+#
+# 覆盖范围：OpenHarmony 的外部攻击面收敛为四类入口（EntryType），
+# 下面每一类都列全，缺一类就等于整类漏洞在 L2 里看不见。
+#
+#   IPC    —— MessageParcel 反序列化（SA 之间）
+#   NAPI   —— ArkTS 调 C++ 的参数取值
+#   NET    —— softbus 报文 / socket 收包
+#   CONFIG —— 系统参数 / 配置文件 / 环境变量
+#
+# 范围纪律：只覆盖 Top-10 攻击面仓库，其余交给 L0-b。
+
+# ============================================================ IPC
+# MessageParcel 的读取 API。每一条都是「调用方可控的数据进入本进程」的入口。
+
+- id: IPC_READ_STRING
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadString
+  cwe_relevance: [CWE-20, CWE-125]
+
+- id: IPC_READ_CSTRING
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadCString
+  cwe_relevance: [CWE-20, CWE-125]
+
+- id: IPC_READ_BUFFER
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadBuffer
+  cwe_relevance: [CWE-125, CWE-787]
+
+- id: IPC_READ_RAW_DATA
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadRawData
+  cwe_relevance: [CWE-125, CWE-787]
+
+- id: IPC_READ_PARCELABLE
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadParcelable
+  cwe_relevance: [CWE-476, CWE-843]
+
+- id: IPC_READ_STRING_VECTOR
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadStringVector
+  cwe_relevance: [CWE-20, CWE-129]
+
+- id: IPC_READ_PARCELABLE_VECTOR
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadParcelableVector
+  cwe_relevance: [CWE-476, CWE-129]
+
+- id: IPC_READ_INT32
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadInt32
+  cwe_relevance: [CWE-20, CWE-129]
+
+- id: IPC_READ_UINT32
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadUint32
+  cwe_relevance: [CWE-20, CWE-129]
+
+- id: IPC_READ_INT64
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadInt64
+  cwe_relevance: [CWE-20, CWE-129]
+
+- id: IPC_READ_DOUBLE
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadDouble
+  cwe_relevance: [CWE-20]
+
+- id: IPC_READ_BOOL
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadBool
+  cwe_relevance: [CWE-20]
+
+- id: IPC_READ_FILE_DESCRIPTOR
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadFileDescriptor
+  cwe_relevance: [CWE-862, CWE-668]
+
+- id: IPC_READ_INTERFACE_TOKEN
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadInterfaceToken
+  cwe_relevance: [CWE-287]
+
+- id: IPC_READ_REMOTE_OBJECT
+  entry_type: IPC
+  match:
+    receiver_type: "MessageParcel*"
+    method: ReadRemoteObject
+  # 476 在这里，不在 IPC_READ_PARCELABLE —— 第一性：OHOS-IPC-001（CWE-476）
+  # 的真实目标是 `sptr<IRemoteObject> ReadRemoteObject()`，它**可能返回空对象**，
+  # 调用方不判空就解引用正是该规则要抓的形态。而 `ReadParcelable` 那条
+  # （IPC_READ_PARCELABLE）是通用 C++ 的写法，在 OpenHarmony 里基本不出现
+  # （见 OHOS-IPC-001.ql / OHOS-IPC-004.ql 的注释）。
+  # 911 则归到 IPC-003 那侧，不在这里重复挂。
+  cwe_relevance: [CWE-862, CWE-843, CWE-476]
+
+# ============================================================ NAPI
+# ArkTS → C++ 的参数取值。这一类的特点是入口极多但形态高度一致。
+
+- id: NAPI_GET_STRING
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_value_string_utf8
+  cwe_relevance: [CWE-20, CWE-787]
+
+- id: NAPI_GET_STRING_UTF16
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_value_string_utf16
+  cwe_relevance: [CWE-20, CWE-787]
+
+- id: NAPI_GET_INT32
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_value_int32
+  cwe_relevance: [CWE-20, CWE-129]
+
+- id: NAPI_GET_UINT32
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_value_uint32
+  cwe_relevance: [CWE-20, CWE-129]
+
+- id: NAPI_GET_INT64
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_value_int64
+  cwe_relevance: [CWE-20, CWE-129]
+
+- id: NAPI_GET_DOUBLE
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_value_double
+  cwe_relevance: [CWE-20]
+
+- id: NAPI_GET_BOOL
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_value_bool
+  cwe_relevance: [CWE-20]
+
+- id: NAPI_GET_ARRAY_LENGTH
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_array_length
+  cwe_relevance: [CWE-129, CWE-787]
+
+- id: NAPI_GET_TYPEDARRAY_INFO
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_typedarray_info
+  cwe_relevance: [CWE-125, CWE-787]
+
+- id: NAPI_GET_ARRAYBUFFER_INFO
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_arraybuffer_info
+  cwe_relevance: [CWE-125, CWE-787]
+
+- id: NAPI_GET_CB_INFO
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_cb_info
+  cwe_relevance: [CWE-20, CWE-129]
+
+- id: NAPI_GET_NAMED_PROPERTY
+  entry_type: NAPI
+  match:
+    receiver_type: "napi_env"
+    method: napi_get_named_property
+  cwe_relevance: [CWE-20, CWE-843]
+
+# ============================================================ NET
+# softbus 报文与 socket 收包。这一类的入口是回调注册，不是直接读取，
+# 所以 receiver_type 写的是<b>回调所在的接口</b>，而不是报文类型。
+
+- id: NET_SOFTBUS_ON_BYTES
+  entry_type: NET
+  match:
+    receiver_type: "ISessionListener"
+    method: OnBytesReceived
+  cwe_relevance: [CWE-20, CWE-125]
+
+- id: NET_SOFTBUS_ON_MESSAGE
+  entry_type: NET
+  match:
+    receiver_type: "ISessionListener"
+    method: OnMessageReceived
+  cwe_relevance: [CWE-20, CWE-125]
+
+- id: NET_SOFTBUS_ON_SESSION_OPENED
+  entry_type: NET
+  match:
+    receiver_type: "ISessionListener"
+    method: OnSessionOpened
+  cwe_relevance: [CWE-287, CWE-862]
+
+- id: NET_SOFTBUS_ON_STREAM
+  entry_type: NET
+  match:
+    receiver_type: "IStreamListener"
+    method: OnStreamReceived
+  cwe_relevance: [CWE-20, CWE-125]
+
+- id: NET_SOFTBUS_ON_CHANNEL_OPENED
+  entry_type: NET
+  match:
+    receiver_type: "IChannelListener"
+    method: OnChannelOpened
+  cwe_relevance: [CWE-287, CWE-862]
+
+- id: NET_SOCKET_RECV
+  entry_type: NET
+  match:
+    receiver_type: ""
+    method: recv
+  cwe_relevance: [CWE-20, CWE-125]
+
+- id: NET_SOCKET_RECVFROM
+  entry_type: NET
+  match:
+    receiver_type: ""
+    method: recvfrom
+  cwe_relevance: [CWE-20, CWE-125]
+
+- id: NET_SOCKET_ACCEPT
+  entry_type: NET
+  match:
+    receiver_type: ""
+    method: accept
+  cwe_relevance: [CWE-862]
+
+# ============================================================ CONFIG
+# 系统参数、配置文件与环境变量。危害低于前三类，但**属于外部可控输入**，
+# 而且常在启动早期被读入、绕过运行时权限检查，因此不能漏。
+
+- id: CONFIG_GET_STRING_PARAMETER
+  entry_type: CONFIG
+  match:
+    receiver_type: ""
+    method: GetStringParameter
+  cwe_relevance: [CWE-20, CWE-862]
+
+- id: CONFIG_GET_INT_PARAMETER
+  entry_type: CONFIG
+  match:
+    receiver_type: ""
+    method: GetIntParameter
+  cwe_relevance: [CWE-20, CWE-129]
+
+- id: CONFIG_GET_BOOL_PARAMETER
+  entry_type: CONFIG
+  match:
+    receiver_type: ""
+    method: GetBoolParameter
+  cwe_relevance: [CWE-20]
+
+- id: CONFIG_GET_PARAMETER
+  entry_type: CONFIG
+  match:
+    receiver_type: ""
+    method: GetParameter
+  cwe_relevance: [CWE-20, CWE-862]
+
+- id: CONFIG_GETENV
+  entry_type: CONFIG
+  match:
+    receiver_type: ""
+    method: getenv
+  cwe_relevance: [CWE-20, CWE-807]
+
+- id: CONFIG_READ_FILE
+  entry_type: CONFIG
+  match:
+    receiver_type: ""
+    method: ReadFile
+  cwe_relevance: [CWE-20, CWE-73]
+
+- id: CONFIG_LOAD_CONFIG
+  entry_type: CONFIG
+  match:
+    receiver_type: ""
+    method: LoadConfig
+  cwe_relevance: [CWE-20, CWE-73]
+
+- id: CONFIG_CJSON_PARSE
+  entry_type: CONFIG
+  match:
+    receiver_type: ""
+    method: cJSON_Parse
+  cwe_relevance: [CWE-20, CWE-476]

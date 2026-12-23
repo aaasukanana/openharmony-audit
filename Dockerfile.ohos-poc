@@ -1,0 +1,145 @@
+# ohos-poc —— L4 的「构建环境 + 执行沙箱」二合一镜像
+#
+# 第一性：这个镜像要同时干两件事，缺一件都跑不通通道 A
+#   ① 编译 libFuzzer harness：`clang++ -fsanitize=fuzzer,address`
+#      （见 l4_poc/channel_a/harness.py:125-149 的 argv 构造）
+#   ② 运行带 sanitizer 的二进制：需要 ASan/UBSan 运行时
+# 只装运行时会在编译期就崩；只装编译器会在运行期找不到 libclang_rt。
+#
+# 基础镜像选 ubuntu:22.04（glibc 2.35）而不是 Alpine：
+#   ASan 要求运行时与目标二进制同 libc，OHOS 侧构建同样走 glibc 工具链。
+#   musl（Alpine）下 sanitizer 运行时是另一套，混用会得出假结论。
+#
+# 构建：
+#   docker build -t ohos-poc:latest -f Dockerfile.ohos-poc .
+# 自检（编译 + ASan 抓越界 + 栈帧被符号化，三件事都验）：
+#   docker run --rm ohos-poc:latest \
+#          /usr/local/share/ohos-poc/selfcheck /usr/local/share/ohos-poc/corpus -runs=200
+#   ⚠️ 语料路径是**位置参数**，不能省。省了 libFuzzer 从空语料起步，
+#   `-runs=200` 只是拿 200 次空输入空转，一条越界都不会触发——
+#   于是自检恒退出 0，"自检通过"变成一句空话。同理不能写成 `... -runs=200 /tmp`
+#   （文档里曾这么写）：`/tmp` 会被当成语料目录，里面一个种子文件都没有。
+# 使用（由 l4_poc/sandbox.py::run_in_sandbox 拼装，无需手工调用）：
+#   docker run --rm --network=none --read-only -v <workdir>:/work -w /work \
+#          ohos-poc:latest /work/poc <args>
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# clang                   编译器本体
+# libclang-common-14-dev  ASan/UBSan/**libFuzzer** 运行时
+#                         注意：Ubuntu 22.04 没有 `libclang-rt-14-dev`（那是 Debian
+#                         的包名），实测 `libclang-common-14-dev` 才能让
+#                         `-fsanitize=fuzzer,address` 链接成功且运行期生效。
+# clang-tidy              L1 精度档粗筛（l1_build/coarse.py 需要可执行文件）
+# ninja-build / cmake     L1 精度档构建；gn 不在 apt 里，缺它会走既有降级
+# llvm-14                 提供 llvm-symbolizer。**不是可选项**：ASan 自己不带
+#                         符号化器，找不到外部 symbolizer 时栈帧只能打成
+#                         `(selfcheck+0xd9d79)`，函数名与源码行号全丢。
+#                         而 L4 判定链正是靠函数名 + 行号比对签名
+#                         （channel_a/signature.py），没有它整条通道
+#                         只能落进"崩了但不是崩在预期 sink 上"。
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        clang \
+        clang-tidy \
+        libclang-common-14-dev \
+        llvm-14 \
+        build-essential \
+        cmake \
+        ninja-build \
+        pkg-config \
+        git \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# 缺口是**整个包**：基础镜像里 `llvm-symbolizer` 与 `llvm-symbolizer-14`
+# 两个名字都不存在（`libclang-common-14-dev` 只带运行时，不带符号化器）。
+# 装 `llvm-14` 就把两者一起带来了——实测（2026-10-08，镜像内）把下面这条
+# symlink 删掉，ASan 仍能解出 `in LLVMFuzzerTestOneInput selfcheck.cpp:7:45`，
+# 因为包自带的 `/usr/bin/llvm-symbolizer-14` 已被 ASan 的版本号搜索命中。
+# 所以这条 symlink **不是**修复本身，只是把不带后缀的规范名也备上
+# （ASan 的报错文案与文档都指这个名字，留一个不会落空的裸名）。
+# 链接后立刻断言它是个真符号化器而不是空壳：本项目的环境纪律是
+# "补上能力要能当场验出来"，不信包管理器。端到端的那条断言在下面
+# 自检那一步（真的去解 ASan 的栈帧，缺符号化器时它会失败）。
+RUN ln -sf /usr/lib/llvm-14/bin/llvm-symbolizer /usr/bin/llvm-symbolizer \
+    && llvm-symbolizer --version 2>&1 | grep -q "LLVM version"
+
+# 非 root 运行。uid/gid 固定 1000，与宿主开发账号对齐——
+# 沙箱按 `-v <workdir>:/work:rw` 挂载后要能写 crash 产物，
+# uid 不一致会得到「只读文件系统」这种误导性的报错。
+RUN groupadd -g 1000 sandbox \
+    && useradd -m -u 1000 -g 1000 -s /bin/bash sandbox
+
+# 镜像自带的冒烟目标：验证「能编译 libFuzzer + ASan 能抓越界 + 栈帧被符号化」
+# 三件事都成立。
+#
+# 触发条件刻意**不设魔数前缀**（早先版本要求输入以 "BUG" 开头，结果随机
+# fuzz 几千轮也撞不到那个前缀，自检恒不报错——一个永远为真的自检比没有更糟）。
+# 现在只要 size >= 5 就必然越界，libFuzzer 从空语料起步几步内即触发。
+# 同理写入结果要读回：只写不读会被 -O1 当死存储消掉，越界就消失了。
+#
+# `-no-pie` 不能省。PIE 二进制在部分内核上会与 ASan 的影子内存布局打架：
+# 实测同一目标在本机跑 10 次，有 3 次是**无任何输出**的裸 SIGSEGV
+# （stderr 空、没有 ASan 报告，与"没触发"看起来一模一样），
+# `-no-pie` 后 10/10 全部给出正常 ASan 报告。构建期断言本身也要靠
+# 这个二进制，留着 PIE 会让 `docker build` 随机失败。
+# 通道 A 的 harness 编译走同一套参数（channel_a/harness.py::compile_harness）。
+RUN mkdir -p /usr/local/share/ohos-poc \
+    && printf '%s\n' \
+       '#include <cstdint>' \
+       '#include <cstdlib>' \
+       '#include <cstdio>' \
+       'extern "C" int LLVMFuzzerTestOneInput(const uint8_t *d, size_t s) {' \
+       '    if (s >= 5) {' \
+       '        char *p = (char *)malloc(4);' \
+       '        for (size_t i = 0; i < s; i++) p[i] = (char)d[i];' \
+       '        printf("%d", (int)p[s - 1]);' \
+       '        free(p);' \
+       '    }' \
+       '    return 0;' \
+       '}' \
+       > /usr/local/share/ohos-poc/selfcheck.cpp \
+    && clang++ -g -O1 -no-pie -fsanitize=fuzzer,address \
+         /usr/local/share/ohos-poc/selfcheck.cpp \
+         -o /usr/local/share/ohos-poc/selfcheck \
+    && rm /usr/local/share/ohos-poc/selfcheck.cpp \
+    && printf 'AAAAAA' > /usr/local/share/ohos-poc/seed \
+    && mkdir -p /usr/local/share/ohos-poc/corpus \
+    && cp /usr/local/share/ohos-poc/seed /usr/local/share/ohos-poc/corpus/ \
+    && chmod 0755 /usr/local/share/ohos-poc/selfcheck \
+    && chown -R 1000:1000 /usr/local/share/ohos-poc
+
+# 构建期断言：ASan 必须真的报错，**且栈帧必须被符号化**，否则这个镜像不该被造出来。
+#
+# 三件事分开断言，是因为它们的失败模式不同、修法也不同：
+#   ① 没有 `ERROR: AddressSanitizer: heap-buffer-overflow`
+#      → sanitizer 运行时没生效（或目标被优化没了），越界检测整个不工作；
+#   ② 有报错但栈帧里没有函数名 → 外部 symbolizer 缺失/没进 PATH，
+#      报出来的是一堆 `(selfcheck+0xd9d79)`；
+#   ③ 没有 `selfcheck.cpp:` 文件行号 → DWARF 调试信息没生成或没被解析。
+# ②③ 恰恰是最隐蔽的一种：ASan **照样报错**，只是签名里没有函数名与行号，
+# 而 L4 的判定链（channel_a/signature.py 的 compare_signature）比的正是
+# 函数名 + 行号——于是每一次 crash 都会被判成"崩了但没崩在预期 sink 上"，
+# 报告上表现为"通道 A 验不出东西"，而不是"镜像有问题"。
+#
+# 用文件而不是管道承载输出，避免 SIGPIPE / 退出码语义把结论弄反
+# （libFuzzer 崩溃时的退出码不为 0，这里属预期，故不检查退出码）。
+RUN mkdir -p /tmp/sc && cp /usr/local/share/ohos-poc/seed /tmp/sc/
+RUN /usr/local/share/ohos-poc/selfcheck /tmp/sc -runs=50 > /tmp/sc/out.txt 2>&1; \
+    ok=1; \
+    grep -q "ERROR: AddressSanitizer: heap-buffer-overflow" /tmp/sc/out.txt \
+        || { echo "FATAL: 镜像内 ASan 未报出 heap-buffer-overflow"; ok=0; }; \
+    grep -q "in LLVMFuzzerTestOneInput" /tmp/sc/out.txt \
+        || { echo "FATAL: ASan 栈帧未符号化（缺函数名，llvm-symbolizer 不在 PATH？）"; ok=0; }; \
+    grep -q "selfcheck\.cpp:" /tmp/sc/out.txt \
+        || { echo "FATAL: ASan 栈帧没有源码行号（调试信息缺失？）"; ok=0; }; \
+    if [ "$ok" = 1 ]; then \
+        echo "selfcheck OK: ASan 已生效且栈帧已符号化"; rm -rf /tmp/sc; \
+    else \
+        grep -n "AddressSanitizer\|selfcheck+0x" /tmp/sc/out.txt | head -5; \
+        exit 1; \
+    fi
+
+USER sandbox
+WORKDIR /work

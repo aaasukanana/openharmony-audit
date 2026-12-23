@@ -1,0 +1,204 @@
+# OHOS 危险汇点定义 —— L0-a（手工，保底）
+#
+# 第一性：汇点决定「什么算后果」。一个外部可控的输入如果只用来打日志，
+# 它就不是漏洞；汇点表就是那条分界线。
+#
+# 结构见 ohos_audit.core.schemas.SinkSpec
+#
+# 分两族：
+#   内存族 —— 后果是内存破坏类（缓冲区溢出 / UAF / 空指针）
+#   特权族 —— 后果是权限绕过与任意操作（文件、系统参数、命令、会话）
+#
+# 写 required_params 的几条是刻意的：长度参数漏传/传错是溢出的典型成因，
+# 记下参数个数让 L2 能把「调用点少传了长度」和「长度算错了」区分开。
+
+# ============================================================ 内存族
+
+- id: SINK_MEMCPY_LEN
+  match:
+    receiver_type: ""
+    method: memcpy
+    required_params: 3
+  cwe_relevance: [CWE-787, CWE-120]
+
+- id: SINK_MEMMOVE_LEN
+  match:
+    receiver_type: ""
+    method: memmove
+    required_params: 3
+  cwe_relevance: [CWE-787, CWE-120]
+
+- id: SINK_MEMSET_LEN
+  match:
+    receiver_type: ""
+    method: memset
+    required_params: 3
+  cwe_relevance: [CWE-787, CWE-120]
+
+# ------------------------------------------------------------ OHOS 的安全变体
+#
+# ★ 上面三条在 OpenHarmony 真实代码上**几乎匹配不到**。实测
+# （communication_dsoftbus + communication_ipc + c_utils 联合库，618k 行）：
+#
+#     memcpy_s = 157 处     memcpy = 1 处（且那 1 处在 STL 头里）
+#
+# OpenHarmony 自己的代码一律走 `memcpy_s` 这一族带目标容量的安全变体。
+# 词表只写 memcpy 的后果不是"少抓一点"，而是**整条规则在真实代码上一条都不匹配**
+# —— 而且它不报错，看起来只是"这个仓库很干净"。
+#
+# 这一族的存在方式容易骗人：`memcpy_s` **带**目标容量参数，看着比 memcpy 安全得多。
+# 但"带容量"只挡住"目标容量写错"，挡不住**长度来自报文且未校验**——
+# 那正是 OHOS-IPC-002 要抓的形态（长度是攻击者给的，容量是对的，
+# 于是 memcpy_s 返回错误码、或者上游 allocation 已经按未校验长度分配过了）。
+# 所以它们同样是汇点，而且是最该有的那一批。
+
+- id: SINK_MEMCPY_S_LEN
+  match:
+    receiver_type: ""
+    method: memcpy_s
+    required_params: 4
+  cwe_relevance: [CWE-787, CWE-120]
+
+- id: SINK_MEMMOVE_S_LEN
+  match:
+    receiver_type: ""
+    method: memmove_s
+    required_params: 4
+  cwe_relevance: [CWE-787, CWE-120]
+
+- id: SINK_MEMSET_S_LEN
+  match:
+    receiver_type: ""
+    method: memset_s
+    required_params: 4
+  cwe_relevance: [CWE-787, CWE-120]
+
+- id: SINK_STRCPY
+  match:
+    receiver_type: ""
+    method: strcpy
+  cwe_relevance: [CWE-120, CWE-787]
+
+- id: SINK_STRCAT
+  match:
+    receiver_type: ""
+    method: strcat
+  cwe_relevance: [CWE-120, CWE-787]
+
+- id: SINK_SPRINTF
+  match:
+    receiver_type: ""
+    method: sprintf
+  cwe_relevance: [CWE-120, CWE-787]
+
+- id: SINK_SNPRINTF
+  match:
+    receiver_type: ""
+    method: snprintf
+  cwe_relevance: [CWE-787, CWE-120]
+
+- id: SINK_ALLOCA
+  match:
+    receiver_type: ""
+    method: alloca
+  cwe_relevance: [CWE-787, CWE-770]
+
+- id: SINK_OPERATOR_INDEX
+  match:
+    receiver_type: ""
+    method: "[]"
+  cwe_relevance: [CWE-125, CWE-787]
+
+- id: SINK_RAW_POINTER_DEREF
+  match:
+    receiver_type: ""
+    method: "->"
+  cwe_relevance: [CWE-476, CWE-416]
+
+# ============================================================ 特权族
+
+- id: SINK_PRIVILEGED_FILE_WRITE
+  match:
+    receiver_type: ""
+    method: WriteFile
+  cwe_relevance: [CWE-862]
+
+- id: SINK_PRIVILEGED_FILE_REMOVE
+  match:
+    receiver_type: ""
+    method: RemoveFile
+  cwe_relevance: [CWE-862, CWE-22]
+
+- id: SINK_SYSTEM_PARAMETER_SET
+  match:
+    receiver_type: ""
+    method: SetSystemParameter
+  cwe_relevance: [CWE-862]
+
+- id: SINK_PARAMETER_SET
+  match:
+    receiver_type: ""
+    method: SetParameter
+  cwe_relevance: [CWE-862]
+
+- id: SINK_OS_SYSTEM
+  match:
+    receiver_type: ""
+    method: system
+  cwe_relevance: [CWE-78]
+
+- id: SINK_OS_POPEN
+  match:
+    receiver_type: ""
+    method: popen
+  cwe_relevance: [CWE-78]
+
+- id: SINK_EXEC_FAMILY
+  match:
+    receiver_type: ""
+    method: execl
+  cwe_relevance: [CWE-78]
+
+- id: SINK_DLOPEN
+  match:
+    receiver_type: ""
+    method: dlopen
+  cwe_relevance: [CWE-94, CWE-426]
+
+# chmod / chown 同时挂 732 与 862 —— 两条都在，不是二选一：
+#   732（权限分配不当）说的是**改成什么模式**这件事本身；
+#   862（缺授权）说的是**谁有权改** —— 而后者正是 OHOS-SA-001 的判据。
+# SA-001 的 sensitive_ops 里就列着 chmod/chown，只写 732 会让
+# 「规则声明的 CWE」与「它消费的 sink 的 CWE」对不上，
+# 覆盖矩阵据此报出的 862 覆盖就会少一份依据（与本轮 IPC-002/003 的
+# CWE 漂移是同一类问题，只是这次发生在 sink 侧）。
+
+- id: SINK_PERMISSION_CHMOD
+  match:
+    receiver_type: ""
+    method: chmod
+  cwe_relevance: [CWE-732, CWE-862]
+
+- id: SINK_OWNER_CHOWN
+  match:
+    receiver_type: ""
+    method: chown
+  cwe_relevance: [CWE-732, CWE-862]
+
+- id: SINK_ABILITY_START
+  match:
+    receiver_type: ""
+    method: StartAbility
+  cwe_relevance: [CWE-862]
+
+- id: SINK_BUNDLE_INSTALL
+  match:
+    receiver_type: ""
+    method: InstallBundle
+  cwe_relevance: [CWE-862]
+
+- id: SINK_SESSION_SEND_BYTES
+  match:
+    receiver_type: ""
+    method: SendBytes
+  cwe_relevance: [CWE-287, CWE-862]

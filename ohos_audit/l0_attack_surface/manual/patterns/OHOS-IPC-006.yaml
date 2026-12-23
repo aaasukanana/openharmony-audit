@@ -1,0 +1,38 @@
+# Parcel 读出的长度经算术回绕后用于内存操作 —— 整数溢出（CWE-190）
+#
+# 缺陷形态：从 MessageParcel 读出的长度（ReadInt32/ReadUint32）参与乘法/加法运算、
+# 结果未经上界校验即用作内存分配或拷贝长度。攻击者可构造使运算整数回绕的值，
+# 得到一个远小于实际长度的“假长度”，造成堆溢出/越界写。
+#
+# 对应 OpenHarmony 历史 CVE 的整数溢出一族（CWE-190）：
+#   CVE-2024-21845 / CVE-2024-21851（heap overflow through integer overflow）
+#   CVE-2025-0587 / CVE-2025-20024（arithmetic overflow -> arbitrary code execution）
+#
+# 与 IPC-002 的分工：IPC-002 管“长度直接用于 memcpy”的越界写（CWE-787，
+# source 是 ReadBuffer 的内存块长度）；本规则管“长度先参与乘/加再用于分配/拷贝”
+# 的整数回绕（CWE-190，source 是 ReadInt32 等标量参与算术）。两者 NVD 证据不重叠。
+
+id: OHOS-IPC-006
+semantics: >-
+  Parcel 读出的长度参与乘法/加法运算后未经上界校验即用作内存分配或拷贝长度，
+  攻击者可构造使运算整数回绕的值，造成堆溢出/越界写（integer overflow）
+cwe: CWE-190
+provenance: L0-a
+
+sensitive_ops:
+  - description: 用 Parcel 读出的长度乘以常量后用于分配
+    match: {receiver_type: "MessageParcel*", method: ReadInt32}
+  - description: 用 Parcel 读出的无符号长度参与乘法后用于分配
+    match: {receiver_type: "MessageParcel*", method: ReadUint32}
+  - description: 用 Parcel 读出的长度加常量后用于拷贝
+    match: {receiver_type: "MessageParcel*", method: ReadInt32}
+  - description: 用 Parcel 读出的无符号长度加常量后用于拷贝
+    match: {receiver_type: "MessageParcel*", method: ReadUint32}
+
+# 算术回绕的判定交给 L2 的 query（MulExpr/AddExpr + 无上界校验）。留空。
+required_guard: []
+
+guard_scope:
+  same_branch: true
+  upstream_depth: 1
+  entry_level: false

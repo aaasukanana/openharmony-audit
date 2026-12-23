@@ -1,0 +1,54 @@
+[
+  {
+    "repo": "third_party_cJSON",
+    "url": "https://github.com/openharmony/third_party_cJSON.git",
+    "refs": [
+      "OpenHarmony-v3.1.2-Release",
+      "OpenHarmony-v3.1.3-Release",
+      "OpenHarmony-v5.0.3-Release",
+      "OpenHarmony-v5.1.0-Release"
+    ],
+    "build_script": "sh -c 'for f in cJSON.c cJSON_Utils.c; do gcc $CFLAGS -O0 -g -c \"$f\" -o \"/tmp/abs3-version-${f%.c}-$$.o\"; done'",
+    "build_defines_from": "BUILD.gn"
+  },
+  {
+    "repo": "third_party_mksh",
+    "url": "https://github.com/openharmony/third_party_mksh.git",
+    "refs": [
+      "OpenHarmony-v5.0.3-Release",
+      "OpenHarmony-v5.1.0-Release",
+      "OpenHarmony-v6.0-Release"
+    ],
+    "build_script": "env CFLAGS=-DMKSH_OH_ADAPT sh Build.sh -r"
+  },
+  {
+    "repo": "third_party_zlib",
+    "url": "https://github.com/openharmony/third_party_zlib.git",
+    "refs": [
+      "OpenHarmony-v3.1-Release",
+      "OpenHarmony-v4.1-Release",
+      "OpenHarmony-v5.0.3-Release"
+    ],
+    "build_script": "sh -c 'for f in adler32.c crc32.c deflate.c infback.c inffast.c inflate.c inftrees.c trees.c zutil.c compress.c uncompr.c gzclose.c gzlib.c gzread.c gzwrite.c; do gcc -O0 -g -c \"$f\" -o \"/tmp/abs3-zlib-${f%.c}-$$.o\" || exit; done'"
+  },
+  {
+    "repo": "communication_ipc",
+    "url": "https://github.com/openharmony/communication_ipc.git",
+    "refs": [
+      "OpenHarmony-v3.1-Release",
+      "OpenHarmony-v4.1-Release",
+      "OpenHarmony-v5.0.3-Release"
+    ],
+    "source_only": true
+  },
+  {
+    "repo": "security_access_token",
+    "url": "https://github.com/openharmony/security_access_token.git",
+    "refs": [
+      "OpenHarmony-v3.1-Release",
+      "OpenHarmony-v4.1-Release",
+      "OpenHarmony-v5.0.3-Release"
+    ],
+    "source_only": true
+  }
+]

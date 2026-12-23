@@ -1,0 +1,18 @@
+# 文件描述符成功路径未关闭（CWE-772）。
+# 修复前后的验证锚点：CVE-2023-47216 third_party_musl。
+id: OHOS-FD-772
+semantics: >-
+  函数取得文件描述符后，在成功返回路径未执行 close 或等效系统调用，
+  导致该路径泄漏文件描述符。
+cwe: CWE-772
+provenance: L0-a
+sensitive_ops:
+  - description: 创建或取得文件描述符
+    match: {receiver_type: "", method: open}
+  - description: 创建网络套接字
+    match: {receiver_type: "", method: socket}
+required_guard: []
+guard_scope:
+  same_branch: true
+  upstream_depth: 1
+  entry_level: false

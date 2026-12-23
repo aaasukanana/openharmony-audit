@@ -1,0 +1,42 @@
+# Parcel 读出的索引未校验即用于数组访问 —— 越界读（CWE-125）
+#
+# 缺陷形态：从 MessageParcel 读出的标量（ReadInt32/ReadUint32 等）未经上界校验
+# 即直接用作数组下标（arr[idx]），攻击者可给出超出数组容量的值，
+# 造成越界读 / 越界写 —— 对应 OpenHarmony 历史 CVE 的越界读一族：
+# CVE-2023-43756 / CVE-2023-49118 / CVE-2024-12082 / CVE-2025-21098
+# （"out-of-bounds Read causes information leak"）。
+#
+# 与 IPC-002 的分工：IPC-002 管"长度 -> memcpy/分配"的越界写（CWE-787，
+# source 是 ReadBuffer 的内存块长度）；本规则管"索引 -> 数组下标"的越界访问
+# （CWE-125，source 是 ReadInt32 等标量）。NVD 上越界写主走长度、越界读主走
+# 下标，两者证据不做重叠 —— 而 CWE-125 恰是六条既有规则 + 官方规则都没接住的一族。
+#
+# 判据保守倾向（与 SA-001 / IPC-002 同一哲学）：判"已校验"放宽 -> 漏报可控；
+# 收紧 -> 海量误报。故排除两类常见但安全的下标用法：
+#   · 上界校验（if / 断言宏里与常量比较）已做 -> 放过
+#   · 遍历控制变量（for/while 条件的 i）-> 非攻击者可控, 放过
+
+id: OHOS-IPC-005
+semantics: >-
+  Parcel 读出的下标值未经上界校验直接用作数组下标（arr[idx]），
+  形成越界读 / 越界写（OOB access）
+cwe: CWE-125
+provenance: L0-a
+
+sensitive_ops:
+  - description: 用 Parcel 读出的整数值直接索引数组
+    match: {receiver_type: "MessageParcel*", method: ReadInt32}
+  - description: 用 Parcel 读出的无符号整数值直接索引数组
+    match: {receiver_type: "MessageParcel*", method: ReadUint32}
+  - description: 用 Parcel 读出的 64 位整数值直接索引数组
+    match: {receiver_type: "MessageParcel*", method: ReadInt64}
+  - description: 用 Parcel 读出的无符号 64 位整数值直接索引数组
+    match: {receiver_type: "MessageParcel*", method: ReadUint64}
+
+# 上界校验的判据交给 L2 的 query（hasUpperBoundCheck / isLoopIndex）。留空。
+required_guard: []
+
+guard_scope:
+  same_branch: true
+  upstream_depth: 1
+  entry_level: false

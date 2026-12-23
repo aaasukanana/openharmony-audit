@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>OHOS Audit · 审计工作台</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <svg class="sprites" aria-hidden="true">
+      <defs>
+        <symbol id="grid" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </symbol>
+        <symbol id="layers" viewBox="0 0 24 24">
+          <path d="m12 3 10 5-10 5L2 8l10-5Z M2 12l10 5 10-5 M2 16l10 5 10-5" />
+        </symbol>
+        <symbol id="git" viewBox="0 0 24 24">
+          <circle cx="6" cy="5" r="2" />
+          <circle cx="6" cy="19" r="2" />
+          <circle cx="18" cy="5" r="2" />
+          <path d="M6 7v10 M18 7c0 6-12 2-12 10" />
+        </symbol>
+        <symbol id="file" viewBox="0 0 24 24">
+          <path
+            d="M14 2H5a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8l-6-6Z M14 2v6h6 M8 13h8 M8 17h5"
+          />
+        </symbol>
+        <symbol id="activity" viewBox="0 0 24 24">
+          <path d="M2 12h4l3-8 5 16 3-8h5" />
+        </symbol>
+        <symbol id="check" viewBox="0 0 24 24">
+          <path d="m5 12 4 4L19 6" />
+        </symbol>
+        <symbol id="arrow" viewBox="0 0 24 24">
+          <path d="M5 12h14 m-6-6 6 6-6 6" />
+        </symbol>
+        <symbol id="search" viewBox="0 0 24 24">
+          <circle cx="10" cy="10" r="7" />
+          <path d="m15 15 6 6" />
+        </symbol>
+        <symbol id="shield" viewBox="0 0 24 24">
+          <path d="m12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6l9-4Z m-4 10 3 3 5-6" />
+        </symbol>
+        <symbol id="warning" viewBox="0 0 24 24">
+          <path d="m12 3 10 18H2L12 3Z M12 9v5 M12 17v1" />
+        </symbol>
+        <symbol id="sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" />
+          <path
+            d="M12 1v3 M12 20v3 M1 12h3 M20 12h3 M4 4l2 2 M18 18l2 2 M4 20l2-2 M18 6l2-2"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="OHOS Audit 首页"
+        ><span class="brand-mark"
+          ><svg><use href="#shield" /></svg></span
+        ><span>OHOS <b>Audit</b><small>OPENHARMONY SECURITY</small></span></a
+      >
+      <div class="workspace-label">工作空间 <span>LOCAL</span></div>
+      <nav aria-label="主导航">
+        <button class="nav-item active" data-nav="tasks">
+          <svg><use href="#layers" /></svg>审计任务<span id="task-count"
+            >0</span
+          >
+        </button>
+        <button class="nav-item" data-nav="findings">
+          <svg><use href="#shield" /></svg>发现与验证
+        </button>
+        <button class="nav-item" data-nav="artifacts">
+          <svg><use href="#file" /></svg>产物与证据
+        </button>
+        <button class="nav-item" data-nav="environment">
+          <svg><use href="#grid" /></svg>运行环境
+        </button>
+      </nav>
+      <div class="sidebar-divider"></div>
+      <div class="history-title">
+        最近的审计<button id="refresh" title="刷新任务" aria-label="刷新任务">
+          ↻
+        </button>
+      </div>
+      <label class="task-search"
+        ><svg><use href="#search" /></svg
+        ><input id="task-search" placeholder="搜索仓库…" aria-label="搜索仓库"
+      /></label>
+      <div id="task-list" class="task-list">
+        <p class="sidebar-empty">还没有审计任务</p>
+      </div>
+      <div class="sidebar-bottom">
+        <span class="status-dot"></span>
+        <div>本地工作台<small id="connection">正在连接服务</small></div>
+        <span class="version">v0.1</span>
+      </div>
+    </aside>
+    <main>
+      <header class="topbar">
+        <div>
+          <span class="breadcrumb">工作空间</span><span class="slash">/</span
+          ><strong>源码审计</strong>
+        </div>
+        <div class="top-actions">
+          <span class="local-badge"
+            ><span class="status-dot"></span>本地运行</span
+          ><button id="theme" class="icon-button" aria-label="切换明暗主题">
+            <svg><use href="#sun" /></svg></button
+          ><span class="avatar">OH</span>
+        </div>
+      </header>
+      <div class="content">
+        <section class="page-heading">
+          <div>
+            <div class="eyebrow">REPOSITORY AUDIT</div>
+            <h1 id="page-title">让每一层审计，留下证据。</h1>
+            <p id="page-description">
+              输入一个代码仓库，沿着 L0–L7 查看分析过程与阶段产物。
+            </p>
+          </div>
+          <button class="primary" id="new-task">
+            <span>＋</span> 新建审计
+          </button>
+        </section>
+        <section class="empty-hero" id="empty-hero">
+          <div class="hero-symbol">
+            <svg><use href="#git" /></svg>
+          </div>
+          <div>
+            <h2>从一个代码仓库开始</h2>
+            <p>
+              Git 仓库地址或本地源码路径。每次审计独立检出，阶段结果自动保留。
+            </p>
+            <button class="text-button" id="first-task">
+              创建第一个审计任务 <svg><use href="#arrow" /></svg>
+            </button>
+          </div>
+          <div class="hero-decoration" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </section>
+        <section class="stats" aria-label="运行概览">
+          <div class="stat">
+            <span
+              >阶段进度<svg><use href="#layers" /></svg></span
+            ><strong id="stat-progress">—<small> / 8</small></strong>
+            <p id="stat-status">等待任务输入</p>
+          </div>
+          <div class="stat">
+            <span
+              >L2 静态候选<svg><use href="#shield" /></svg></span
+            ><strong id="stat-findings">—</strong>
+            <p>全部候选，需进一步验证</p>
+          </div>
+          <div class="stat">
+            <span
+              >阶段产物<svg><use href="#file" /></svg></span
+            ><strong id="stat-artifacts">—</strong>
+            <p>结构化数据与证据文件</p>
+          </div>
+          <div class="stat">
+            <span
+              >降级记录<svg><use href="#warning" /></svg></span
+            ><strong id="stat-warnings">—</strong>
+            <p>缺失能力与覆盖范围限制</p>
+          </div>
+        </section>
+        <section class="run-header" id="run-header" hidden>
+          <div>
+            <svg><use href="#git" /></svg><span id="repository-label"></span
+            ><code id="commit-label"></code>
+          </div>
+          <span id="run-status" class="badge"></span>
+        </section>
+        <div id="coverage-notice" class="coverage-notice" hidden>
+          <svg><use href="#warning" /></svg
+          ><span
+            >本轮有未完成的分析能力。零发现不代表源码没有漏洞，请结合各层降级记录查看实际覆盖。</span
+          >
+        </div>
+        <div class="tabs" role="tablist" aria-label="任务输出">
+          <button
+            role="tab"
+            aria-selected="true"
+            data-tab="process"
+            class="selected"
+          >
+            执行过程</button
+          ><button role="tab" aria-selected="false" data-tab="findings">
+            发现与验证</button
+          ><button role="tab" aria-selected="false" data-tab="artifacts">
+            产物文件</button
+          ><button role="tab" aria-selected="false" data-tab="reports">
+            最终报告</button
+          ><span class="live-indicator"
+            ><span class="status-dot"></span
+            ><span id="live-label">每 2 秒同步</span></span
+          >
+        </div>
+        <div id="tab-process" class="tab-panel">
+          <section class="pipeline panel">
+            <div class="panel-heading">
+              <h2>审计流水线</h2>
+              <span>点击阶段查看输出</span>
+            </div>
+            <div id="stage-flow" class="stage-flow"></div>
+          </section>
+          <div class="detail-grid">
+            <section class="panel inspector">
+              <div class="panel-heading">
+                <div class="stage-title">
+                  <span id="detail-layer" class="layer-chip">L0</span>
+                  <h2 id="detail-name">攻击面建模</h2>
+                </div>
+                <span id="detail-status" class="badge pending">未执行</span>
+              </div>
+              <div class="inspector-body">
+                <p id="stage-description"></p>
+                <div id="stage-metrics" class="metric-chips"></div>
+                <div class="section-label">
+                  阶段产物 <span id="stage-artifact-count"></span>
+                </div>
+                <div id="stage-artifacts"></div>
+                <details id="stage-warnings" class="warnings">
+                  <summary>
+                    降级与异常 <span id="warning-count">0</span>
+                  </summary>
+                  <div id="warning-list"></div>
+                </details>
+                <details class="substeps">
+                  <summary>内部步骤与用量</summary>
+                  <div id="substep-list"></div>
+                </details>
+              </div>
+            </section>
+            <section class="panel activity-panel">
+              <div class="panel-heading">
+                <h2>
+                  <svg><use href="#activity" /></svg>阶段活动
+                </h2>
+                <span id="activity-count">0 条记录</span>
+              </div>
+              <div id="activity-feed" class="activity-feed"></div>
+              <button id="terminal-button" class="terminal-button">
+                查看终端日志 <span>↗</span>
+              </button>
+            </section>
+          </div>
+        </div>
+        <section id="tab-findings" class="tab-panel panel data-panel" hidden>
+          <div class="panel-heading">
+            <h2>发现与验证</h2>
+            <span>全量线索、丢弃原因与待核查状态</span>
+          </div>
+          <div class="finding-toolbar">
+            <label class="file-search"><svg><use href="#search" /></svg><input id="finding-search" placeholder="搜索仓库、CWE、文件或规则" aria-label="搜索线索" /></label>
+            <label>状态 <select id="finding-status" aria-label="线索状态"><option value="all">全部</option><option value="review">待核查</option><option value="candidate">候选结论</option><option value="drop">已丢弃</option><option value="verified">已验证</option></select></label>
+          </div>
+          <div id="finding-summary" class="finding-summary"></div>
+          <div id="findings-content"></div>
+          <div id="finding-pages" class="finding-pages"></div>
+        </section>
+        <section id="tab-artifacts" class="tab-panel panel data-panel" hidden>
+          <div class="panel-heading">
+            <h2>全部阶段产物</h2>
+            <label class="file-search"
+              ><svg><use href="#search" /></svg
+              ><input
+                id="artifact-search"
+                placeholder="搜索产物名称"
+                aria-label="搜索产物"
+            /></label>
+          </div>
+          <div id="artifacts-content"></div>
+        </section>
+        <section id="tab-reports" class="tab-panel panel data-panel" hidden>
+          <div class="panel-heading">
+            <h2>最终报告</h2>
+            <span>报告包含降级与覆盖限制</span>
+          </div>
+          <div id="reports-content"></div>
+        </section>
+        <footer>
+          OHOS Audit <span>源码 → 分析 → 验证 → 证据</span
+          ><span id="run-id-footer">每一次结论，都能回到它的来源。</span>
+        </footer>
+      </div>
+    </main>
+    <dialog id="task-dialog">
+      <form id="task-form">
+        <div class="dialog-heading">
+          <div>
+            <div class="eyebrow">NEW AUDIT</div>
+            <h2>新建源码审计</h2>
+          </div>
+          <button class="close-dialog" type="button" aria-label="关闭">
+            ×
+          </button>
+        </div>
+        <p class="dialog-description">输入仓库，开始一次可追踪的分层审计。</p>
+        <label class="field"
+          >代码仓库 <span>*</span
+          ><input
+            name="repository"
+            required
+            placeholder="https://github.com/openharmony/communication_ipc.git"
+            autocomplete="off"
+          /><small
+            >支持 HTTPS、SSH 地址或服务所在机器上的本地 Git
+            路径。检出已提交源码。</small
+          ></label
+        ><label class="field"
+          >分支、标签或提交<input
+            name="revision"
+            placeholder="默认使用仓库 HEAD"
+            autocomplete="off"
+        /></label>
+        <div class="form-grid">
+          <label class="field">审计档位<select name="mode">
+            <option value="standard">标准 · 崩溃送补丁</option>
+            <option value="strict">严格 · 核查产品入口</option>
+          </select><small>标准档将稳定崩溃送去补丁，结果标为候选；严格档需产品入口复现证据，缺失时保留候选。</small></label>
+          <label class="field"
+            >编排引擎<select name="engine">
+              <option value="sequential">顺序执行</option>
+              <option value="langgraph">LangGraph</option>
+            </select></label
+          ><label class="field"
+            >规则来源<select name="rules">
+              <option value="L0-a">人工规则</option>
+              <option value="L0-a,L0-b">人工规则 + 模型推断</option>
+            </select></label
+          >
+        </div>
+        <div class="form-note">
+          <svg><use href="#layers" /></svg>
+          <p>
+            任务会运行现有八层流水线。工具、模型或证据不足时，页面显示具体降级原因。
+          </p>
+        </div>
+        <p id="form-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button type="button" class="secondary close-dialog">取消</button
+          ><button type="submit" id="submit-task" class="primary">
+            开始审计 <svg><use href="#arrow" /></svg>
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="file-dialog" class="file-dialog">
+      <div class="dialog-heading">
+        <div>
+          <div class="eyebrow" id="file-kind">ARTIFACT</div>
+          <h2 id="file-title">阶段输出</h2>
+        </div>
+        <button class="close-dialog" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="file-toolbar">
+        <span id="file-reference"></span
+        ><a id="file-download" class="secondary" download>下载原始文件 ↓</a>
+      </div>
+      <pre id="file-content"></pre>
+    </dialog>
+    <dialog id="environment-dialog">
+      <div class="dialog-heading">
+        <div>
+          <div class="eyebrow">ENVIRONMENT</div>
+          <h2>运行环境</h2>
+        </div>
+        <button class="close-dialog" type="button" aria-label="关闭">×</button>
+      </div>
+      <p class="dialog-description">
+        工具可执行文件的可用状态；实际构建与运行能力以各层输出为准。
+      </p>
+      <div id="environment-content"></div>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

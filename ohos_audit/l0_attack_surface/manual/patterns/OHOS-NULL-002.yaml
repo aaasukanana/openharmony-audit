@@ -1,0 +1,16 @@
+id: OHOS-NULL-002
+semantics: >-
+  原始指针参数未经提前返回的空值检查就传入要求非空的 C 辅助函数，
+  可能使被调用函数解引用空指针。
+cwe: CWE-476
+provenance: L0-a
+sensitive_ops:
+  - description: 指针进入字符串或哈希辅助函数
+    match: {receiver_type: "", method: hash}
+  - description: 指针进入字符串长度函数
+    match: {receiver_type: "", method: strlen}
+required_guard: []
+guard_scope:
+  same_branch: true
+  upstream_depth: 1
+  entry_level: false

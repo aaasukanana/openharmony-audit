@@ -1,0 +1,6 @@
+name: ohos-audit/ohos-js-queries
+version: 0.1.0
+description: OpenHarmony ArkTS/JS 专属查询（ANI/IPC 权限校验）
+library: false
+dependencies:
+  codeql/javascript-all: "*"

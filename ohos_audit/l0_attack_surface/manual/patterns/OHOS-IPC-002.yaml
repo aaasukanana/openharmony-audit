@@ -1,0 +1,44 @@
+# 序列化数组大小未校验 —— 反序列化阶段最典型的越界写
+#
+# 缺陷形态：从 Parcel 里读出一个长度/计数，直接用它去分配或循环，
+# 而长度是调用方给的。IPC 的 Parcel 可被对端进程完全控制，
+# 因此这个长度与缓冲区实际大小没有任何强制关系。
+#
+# 与通用 CWE-787 规则的区别：这里的关键证据是「长度来自 source 表里的
+# IPC 读取 API」，而不是"某个赋值语义可疑"。绑上 source 才做得准。
+
+id: OHOS-IPC-002
+semantics: >-
+  从 Parcel 读出的长度/计数未经上界校验即用于分配、拷贝或循环边界，
+  或在写入前未校验目标缓冲区剩余容量
+cwe: CWE-787
+provenance: L0-a
+
+sensitive_ops:
+  - description: 以 Parcel 提供的长度做定长拷贝
+    match: {receiver_type: "", method: memcpy, required_params: 3}
+  - description: 以 Parcel 提供的长度做定长移动
+    match: {receiver_type: "", method: memmove, required_params: 3}
+  # OHOS 真实代码走的是下面这一族。上面两条是 C 标准库形态，在 OHOS 里
+  # 基本不出现（实测 memcpy_s 157 处 vs memcpy 1 处）—— 只列上面两条，
+  # 这条规则在真实仓库上会**一条都不匹配**，而且看起来像"代码很干净"。
+  - description: 以 Parcel 提供的长度做定长拷贝（OHOS 安全变体，主力形态）
+    match: {receiver_type: "", method: memcpy_s, required_params: 4}
+  - description: 以 Parcel 提供的长度做定长移动（OHOS 安全变体）
+    match: {receiver_type: "", method: memmove_s, required_params: 4}
+  - description: 以 Parcel 提供的长度做定长写入（OHOS 安全变体）
+    match: {receiver_type: "", method: memset_s, required_params: 4}
+  - description: 以 Parcel 提供的长度做定长写入
+    match: {receiver_type: "", method: snprintf}
+  - description: 以 Parcel 提供的长度做栈上分配
+    match: {receiver_type: "", method: alloca}
+  - description: 以 Parcel 提供的下标访问向量
+    match: {receiver_type: "", method: "[]"}
+
+# 长度校验同样是语言构造（比较、clamp），不是 API。留空的原因同 IPC-001。
+required_guard: []
+
+guard_scope:
+  same_branch: true
+  upstream_depth: 1
+  entry_level: false

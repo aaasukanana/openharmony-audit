@@ -1,0 +1,68 @@
+# SA 中继 / 身份冒充 —— 冒烟清单三条里两条靠它，本层缺它则闸门必失败
+#
+# 缺陷形态：接口不校验「你凭什么让我做这件事」，只做「我知道怎么做这件事」。
+# 调用方传入一个目标标识（sessionId / 服务名 / bundleName / tokenId / fd），
+# 本 SA 拿它直接去另一个 SA 发起请求或转发数据。
+#
+# 与 OHOS-SA-001 的区别是本质的：
+#   SA-001 的分支<b>没有</b>特权操作，缺的是权限校验 → CWE-862（缺授权）
+#   SA-002 的分支<b>有</b>转发动作，缺的是对「目标属于调用方」的校验
+#          → CWE-287（身份未被确认）
+# 两者用同一个 guard 词表，但匹配的敏感操作不同。合并成一条会同时
+# 牺牲两个方向的准确率：转发类分支被 SA-001 误报，特权类分支被 SA-002 漏报。
+#
+# 已核实的对应 CVE：
+#   CVE-2023-0035  communication_dsoftbus / softbus_client_stub  —— 未校验调用方
+#                 即可中继会话，造成跨设备越权
+#   CVE-2023-0036  inputmethod_imf / platform_callback_stub      —— 未校验调用方
+#                 即可注册/触发回调，造成身份冒充
+
+id: OHOS-SA-002
+semantics: >-
+  IPC 接口把调用方传入的目标标识（会话 / 服务名 / 包名 / token）直接用于
+  向其他 SA 转发或发起请求，但未校验调用方是否有权操作该目标，
+  形成中继或身份冒充
+cwe: CWE-287
+provenance: L0-a
+
+sensitive_ops:
+  - description: 用调用方给的标识建立会话（中继入口）
+    match: {receiver_type: "", method: OpenSession}
+  - description: 用调用方给的标识建立会话服务端
+    match: {receiver_type: "", method: CreateSessionServer}
+  - description: 向调用方指定对端发送报文
+    match: {receiver_type: "", method: SendBytes}
+  - description: 注册调用方指定的服务
+    match: {receiver_type: "", method: PublishService}
+  - description: 代调用方转发请求到另一 SA
+    match: {receiver_type: "", method: GetSystemAbility}
+  - description: 代调用方转发请求到另一 SA（代理形态）
+    match: {receiver_type: "", method: GetRemoteObject}
+  - description: 以调用方身份注册回调
+    match: {receiver_type: "", method: RegisterCallback}
+  - description: 以调用方身份注册监听
+    match: {receiver_type: "", method: RegisterListener}
+
+# 与 OHOS-SA-001 同一份词表（均已核实存在）。
+# SA-002 里这个判断更关键：中继场景下"校验存在"本身就足以排除绝大多数误报，
+# 因为合法的中继（如 dsoftbus 内网转发）几乎都带 IsLocalCalling 或 token 校验。
+required_guard:
+  - IPCSkeleton::GetCallingTokenID
+  - IPCSkeleton::GetCallingUid
+  - IPCSkeleton::GetCallingPid
+  - IPCSkeleton::IsLocalCalling
+  - AccessTokenKit::VerifyAccessToken
+  - AccessTokenKit::GetTokenTypeFlag
+  - AAFwk::PermissionVerification::IsSACall
+  - Security::AccessToken::AccessTokenKit::VerifyAccessToken
+
+guard_scope:
+  same_branch: true
+  upstream_depth: 3
+  entry_level: true
+
+# 规则自身的回归锚点（由 L5 的公告库填充）
+# positive_commit: <CVE-2023-0035 的 fix_commit^>   ← 必须报
+# negative_commit: <CVE-2023-0035 的 fix_commit>     ← 必须不报
+# positive_commit: <CVE-2023-0036 的 fix_commit^>   ← 必须报
+# negative_commit: <CVE-2023-0036 的 fix_commit>     ← 必须不报

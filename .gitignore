@@ -1,0 +1,65 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- 运行时产物（会很大，且含真实仓库路径）----
+data/
+runs/
+.cache/
+repos/
+snapshots/
+*.sqlite
+*.jsonl
+
+# ---- 沙箱与 PoC 产物 ----
+poc_out/
+*.core
+
+# JVM / 回放崩溃日志（跑 CodeQL 时留下的，不入库）
+hs_err_pid*.log
+replay_pid*.log
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+.claude/
+.DS_Store
+
+# ---- abs3 根目录下的文档：不入库 ----
+# 只锚定仓库根目录（前导 "/"）。ohos_audit/docs/、docs/ 等子目录里的 md 不受影响。
+# 这些是根目录的过程稿/内部材料，不随仓库分发。
+/*.md
+!/README.md
+/*.docx
+
+# ---- 主办方材料：不随仓库分发 ----
+01-*.docx
+
+# ---- 工具链安装包：单个 400MB，绝不入库 ----
+# 获取方式见 ohos_audit/docs/DEVELOPMENT-STATUS.md 的"环境搭建"一节
+codeql-linux64.zip
+codeql-*.tar.gz
+*.zip
+*.tar.gz
+
+# ---- 本地验证用的真实仓库与 CodeQL 数据库 ----
+ohos_repos/
+*-db/
+*.sarif
+
+# 例外：真 CodeQL 输出当**测试夹具**用的那一份必须入库 —— 它锁的是
+# "真实 SARIF 里没有 logicalLocations/contextRegion，函数名只能回源码查"
+# 这个前提，手写 dict 夹具测不出来（见 l2_dataflow/tests/test_l2.py 的
+# 那段注释）。只放这一条路径，别把 *.sarif 整体放行。
+!ohos_audit/l2_dataflow/tests/uaf_real_fixture/*.sarif

@@ -1,0 +1,30 @@
+# Parcel 反序列化返回值未判空
+#
+# 选它作为第一条实现的 query 是刻意的：它是六条模式里最简单的，
+# 用来最快验证"Joern 原型 → CodeQL 移植"这条路走得通。
+#
+# 为什么它值得单独一条规则而不是并进 SA-001：判空缺失是<b>内存安全</b>后果
+# （空指针解引用 → 进程崩溃，可被用来做 DoS），与权限类后果不同，
+# 在赛题的漏洞类型多样性上有独立权重。
+
+id: OHOS-IPC-001
+semantics: readParcelable / ReadParcelable 返回值未判空即解引用
+cwe: CWE-476
+provenance: L0-a
+
+sensitive_ops:
+  - description: 解引用未判空的 Parcelable
+    match: {receiver_type: "", method: "->"}
+  - description: 解引用未判空的强指针
+    match: {receiver_type: "sptr", method: "->"}
+
+# 判空不需要外部 API——`if (x == nullptr)` / `if (!x)` 是语言构造，
+# 由 L2 的 query 直接匹配，因此这里刻意留空：
+# 往 required_guard 里塞进一个 API 名只会让它变成"必须调用某函数才算安全"，
+# 那是错的语义。
+required_guard: []
+
+guard_scope:
+  same_branch: true
+  upstream_depth: 0
+  entry_level: false
